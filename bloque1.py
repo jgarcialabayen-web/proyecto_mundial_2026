@@ -1,6 +1,9 @@
 import pandas as pd
 from pathlib import Path
 import numpy as np
+import re
+from sklearn.linear_model import LinearRegression
+import matplotlib.pyplot as plt
 
 carpeta = Path("datasetsWC26")  # Ruta relativa al directorio desde el que ejecutas el programa
 datasets = {}
@@ -22,7 +25,7 @@ for ruta in sorted(carpeta.glob("*.csv")):
     df = pd.read_csv(ruta, sep=separador)
     datasets[ruta.stem] = df
 
-"""
+
     print(df.head())
     df.info()
     print(f"dimension ={df.ndim}")
@@ -31,7 +34,7 @@ for ruta in sorted(carpeta.glob("*.csv")):
     print(df.isna().sum())
 
     print("\nFILAS DUPLICADAS:", df.duplicated().sum())
-"""
+
 
 partidos_raw = datasets["matches_mundial2026"]
 tournament_stages = datasets["tournament_stages"]
@@ -218,7 +221,6 @@ print(
 )
 
 
-
 #limpieza partidos
 """Para la limpieza de partidos vamos a ir limpiando nulos por columnas, vemos que tenemos dos nulos en
 la columna de árbitros, luego vamos a ver si buscando el partido concreto encontramos la id del árbitro
@@ -291,14 +293,16 @@ for columna in columnas_texto:
     print(f"\nEspacios sobrantes en {columna}:")
     print(partidos.loc[condicion_espacios, columna])
 
+##CAMBIO: 
+# Aplicar strip a todas las columnas de texto para eliminar espacios sobrantes
+for columna in columnas_texto:
+    partidos[columna] = partidos[columna].str.strip()
 
 
 
 
 
-
-
- # Limpieza de eventos
+# Limpieza de eventos
 """Vamos a dividir la limpieza en distintas tareas: búsqueda de nulos y repetidos,
 asegurar que las variables numéricas son coherentes y mirar la coherencia
 y el estilo de las variables categóricas."""
@@ -460,6 +464,10 @@ print("\nNOMBRES CON VARIANTES DE MAYÚSCULAS:")
 print(nombres.loc[
     nombres.str.lower().duplicated(keep=False)
 ].sort_values())  
+
+##CAMBIO
+# Eliminamos la columna auxiliar event_id para cumplir con el formato final del enunciado
+eventos = eventos.drop(columns=["event_id"])
 
 
 
@@ -625,3 +633,177 @@ print(jugadores.loc[
 ].sort_index().to_string())
 
 print(jugadores.isnull().sum())
+
+
+
+#APARTADO 6: Regex para las fechas del dataframe partidos
+print(partidos.head(5))
+print("PARTIDOS_FECHAS:",partidos["fecha_partido"])
+print(partidos["fecha_partido"].value_counts())
+map_meses = {
+    "01": "enero", "1": "enero", "jan": "enero", "january": "enero", "enero": "enero",
+    "02": "febrero", "2": "febrero", "feb": "febrero", "february": "febrero", "febrero": "febrero",
+    "03": "marzo", "3": "marzo", "mar": "marzo", "march": "marzo", "marzo": "marzo",
+    "04": "abril", "4": "abril", "apr": "abril", "april": "abril", "abril": "abril",
+    "05": "mayo", "5": "mayo", "may": "mayo", "mayo": "mayo",
+    "06": "junio", "6": "junio", "jun": "junio", "june": "junio", "junio": "junio",
+    "07": "julio", "7": "julio", "jul": "julio", "july": "julio", "julio": "julio",
+    "08": "agosto", "8": "agosto", "aug": "agosto", "august": "agosto", "agosto": "agosto",
+    "09": "septiembre", "9": "septiembre", "sep": "septiembre", "september": "septiembre", "septiembre": "septiembre",
+    "10": "octubre", "oct": "octubre", "october": "octubre", "octubre": "octubre",
+    "11": "noviembre", "nov": "noviembre", "november": "noviembre", "noviembre": "noviembre",
+    "12": "diciembre", "dec": "diciembre", "december": "diciembre", "diciembre": "diciembre"}
+
+#Creamso una funcion para poder capturar los diferentes formatos de fechas que hay
+def formatear_fecha_regex(fecha):
+    fecha = str(fecha).strip()
+    
+    #Patron 1: ej: 2026-07-19T19:00:00Z
+    match1 = re.match(r'^(\d{4})-(\d{2})-(\d{2})T.*$', fecha)
+    if match1:
+        a, m, d = match1.groups() # .groups() coge cada elemento de la tupla que se forma al estar la expresión entre parentesis y los asigna a a,m,d
+        return f"{d}/{map_meses[m.lower()]}/{a[-2:]}"
+        
+    #Patron 2: DD mes YYYY (ej: 12 June 2026)
+    match2 = re.match(r'^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$', fecha)
+    if match2:
+        d, m, a = match2.groups()
+        return f"{d.zfill(2)}/{map_meses[m.lower()[:3]]}/{a[-2:]}" #el .zfill() sirve para que si un dia es el 6, se rellene como 06
+        
+    #Patrón 3: mes DD, YYYY (ej: June 13, 2026)
+    match3 = re.match(r'^([a-zA-Z]+)\s+(\d{1,2}),\s+(\d{4})$', fecha)
+    if match3:
+        m, d, a = match3.groups()
+        return f"{d.zfill(2)}/{map_meses[m.lower()[:3]]}/{a[-2:]}"
+        
+    #Patron 4: DD-mes-YY (ej: 15-jul-26)
+    match4 = re.match(r'^(\d{1,2})-([a-zA-Z]{3})-(\d{2})$', fecha)
+    if match4:
+        d, m, a = match4.groups()
+        return f"{d.zfill(2)}/{map_meses[m.lower()]}/{a}"
+        
+    #Patrón 5: DD/MM/YYYY (ej: 11/06/2026 o 06/12/2026)
+    #Asume formato de día primero excepto si detecta un día 12 y mes 06
+    match5 = re.match(r'^(\d{2})/(\d{2})/(\d{4})$', fecha)
+    if match5:
+        p1, p2, a = match5.groups() 
+        
+        #si el primer elemento es 06 y el segundo 12, es June 12
+        if p1 == '06' and p2 == '12':
+            d, m = p2, p1
+        else:
+            d, m = p1, p2 
+        return f"{d.zfill(2)}/{map_meses[m.lower()]}/{a[-2:]}"
+
+    #Patron 6: DD.MM.YYYY(ej: 14.06.2026)
+    match6 = re.match(r'^(\d{1,2})\.(\d{1,2})\.(\d{4})$', fecha)
+    if match6:
+        d, m, a = match6.groups()
+        return f"{d.zfill(2)}/{map_meses[m.zfill(2)]}/{a[-2:]}"
+
+    #Patron 7: YYYYMMDD continuo (ej: 20260614)
+    match7 = re.match(r'^(\d{4})(\d{2})(\d{2})$', fecha)
+    if match7:
+        a, m, d = match7.groups()
+        return f"{d.zfill(2)}/{map_meses[m.zfill(2)]}/{a[-2:]}"
+
+    #Patrón 8: DD de mes de YYYY (ej: 14 de junio de 2026)
+    match8 = re.match(r'^(\d{1,2})\s+de\s+([a-zA-Z]+)\s+de\s+(\d{4})$', fecha)
+    if match8:
+        d, m, a = match8.groups()
+        return f"{d.zfill(2)}/{map_meses[m.lower()]}/{a[-2:]}"
+
+    #Patron 9: DD/mes/AA (ej: 13/junio/26)
+    match9 = re.match(r'^(\d{1,2})/([a-zA-Z]+)/(\d{2})$', fecha)
+    if match9:
+        d, m, a = match9.groups()
+        return f"{d.zfill(2)}/{map_meses[m.lower()]}/{a[-2:]}"
+
+    #Patron 10: MM-DD-YYYY con guiones (ej: 06-15-2026)
+    match10 = re.match(r'^(\d{2})-(\d{2})-(\d{4})$', fecha)
+    if match10:
+        p1, p2, a = match10.groups()
+        # Si el segundo número es mayor que 12, es claramente el día (ej: 15)
+        if int(p2) > 12:
+            m, d = p1, p2
+        else:
+            d, m = p1, p2
+        return f"{d.zfill(2)}/{map_meses[m.zfill(2)]}/{a[-2:]}"
+    #Patron 11: DD mes YYYY (ej:Jun 17 2026)
+    match11 = re.match(r'^([a-zA-Z]+)\s+(\d{1,2})\s+(\d{4})$', fecha)
+    if match11:
+        m, d, a = match11.groups()
+        return f"{d.zfill(2)}/{map_meses[m.lower()[:3]]}/{a[-2:]}"
+
+    #Returnea la fecha original si no encuentra ninguna patron de los anteriores
+    return fecha
+
+partidos["fecha_partido"] = partidos["fecha_partido"].apply(formatear_fecha_regex)
+print(partidos.tail(50))
+
+#APARTADO 7:
+#Imputar los valores faltantes de valor de mercado por la media de la seleccion a la que pertenece el jugador
+print(jugadores["valor_mercado"].isna().sum()) #se observa que hay 90 valores nulos
+media_por_seleccion = jugadores.groupby("seleccion_nacional")["valor_mercado"].transform("mean")
+jugadores["valor_mercado"] = jugadores["valor_mercado"].fillna(media_por_seleccion)
+
+print(jugadores["valor_mercado"].isna().sum()) #se puede observar que ahora no hay ningun valor nulo
+
+#Imputación por regresion de la calificacion_media basada en correlacion con goles, asistencias, tarjetas amarillas y rojas, paradas, goles concedidos
+print(jugadores["posicion"].unique())
+print(jugadores["calificacion_media"].isna().sum()) 
+
+jugadores_imputed = jugadores.copy()
+jugadores_imputed["imputed"] = jugadores_imputed["calificacion_media"].isna()
+cols_campo = ["goles","asistencias","tarjetas_amarillas","tarjetas_rojas"]
+cols_portero = ["goles_concedidos","paradas"]
+
+#Primero para jugadores de campo:
+mask_campo = jugadores_imputed["posicion"] != "GK"
+df_campo_train = jugadores_imputed[mask_campo].dropna(subset=["calificacion_media"] + cols_campo) # ya que tanto calificacion_media como las columnas para entrenar deben de estar sin nulos 
+
+model_campo = LinearRegression().fit(
+    df_campo_train[cols_campo], 
+    df_campo_train["calificacion_media"])
+
+mask_nan_campo = mask_campo & jugadores_imputed["calificacion_media"].isna()
+jugadores_imputed.loc[mask_nan_campo, "calificacion_media"] = model_campo.predict(
+    jugadores_imputed.loc[mask_nan_campo, cols_campo])
+
+#Ahora para porteros
+mask_portero = jugadores_imputed["posicion"] == "GK"
+df_portero_train = jugadores_imputed[mask_portero].dropna(subset=["calificacion_media"]+cols_portero)
+
+model_portero = LinearRegression().fit(
+    df_portero_train[cols_portero],
+    df_portero_train["calificacion_media"])
+
+mask_nan_portero = mask_portero & jugadores_imputed["calificacion_media"].isna()
+jugadores_imputed.loc[mask_nan_portero, "calificacion_media"] = model_portero.predict(
+    jugadores_imputed.loc[mask_nan_portero, cols_portero])
+
+jugadores = jugadores_imputed.copy()
+jugadores = jugadores.drop(columns=["imputed"]) #para garantizar la estructura pedida del dataframe
+print(jugadores["calificacion_media"].isna().sum())
+
+#Imputacion por Interpolacion de la columna minuto_evento considerando los momentos previos y posteriores del mismo partido 
+print(eventos["minuto_evento"].isna().sum())
+eventos_interpolacion = eventos.copy()
+
+#Agrupamos por partido y aplicamos la interpolación dentro de cada grupo
+eventos_interpolacion["minuto_evento"] = eventos_interpolacion.groupby("index_partido")["minuto_evento"].transform(
+    lambda x: x.interpolate(method="linear", limit_direction="both"))  #La interpolación lineal calcula los valores faltantes siguiendo una línea recta entre los puntos vecinos
+
+eventos = eventos_interpolacion.copy()
+print(eventos["minuto_evento"].isna().sum()) #se puede obsevar que ya no hay valores nulos 
+
+
+"""Exportamos los DataFrames con los nombres indicados en el enunciado.
+Usamos index=True para conservar los índices index_partido,
+index_evento y nombre_jugador."""
+
+partidos.to_excel("partidosWC26.xlsx", index=True, engine="openpyxl")
+eventos.to_excel("eventosWC26.xlsx", index=True, engine="openpyxl")
+jugadores.to_excel("jugadoresWC2026.xlsx", index=True, engine="openpyxl")
+
+print("Los tres DataFrames se han exportado correctamente.")
