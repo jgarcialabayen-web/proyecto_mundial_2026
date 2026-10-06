@@ -20,18 +20,7 @@ for ruta in sorted(carpeta.glob("*.csv")):
             separador = ";"
         else:
             separador = ","
-
-    try:
-        #intentamos primero con UTF-8 (el estándar ideal)
-        df = pd.read_csv(ruta, sep=separador, encoding="utf-8")
-    except UnicodeDecodeError:
-        try:
-            #Si falla, es altamente probable que sea Mac OS Roman por los caracteres que muestras
-            df = pd.read_csv(ruta, sep=separador, encoding="mac_roman")
-        except UnicodeDecodeError:
-            #Opción de rescate
-            df = pd.read_csv(ruta, sep=separador, encoding="latin1")
-
+            
     #Leer el DataFrame usando el separador detectado
     df = pd.read_csv(ruta, sep=separador, encoding="utf-8")
     datasets[ruta.stem] = df
