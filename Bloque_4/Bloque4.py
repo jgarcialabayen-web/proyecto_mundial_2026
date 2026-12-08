@@ -52,7 +52,7 @@ ULTIMA = {}
 
 
 # Como el plan gratuito de football-data.org limita a 10 peticiones/minuto y Nominatim/OSM pide como máximo 1 petición/segundo, guardamos cada JSON en
-# resultados_b4/cache/. Así evitamos gastar cuota al repetir pruebas.
+# resultados_b4/cache/. Así evitamos gastar cuota al repetir pruebas
 
 # Control de tiempos entre llamadas (6.2s para football-data y 1.1s para OSM). Si aun así recibimos un HTTP 429, respetamos la cabecera Retry-After (mín. 60s).
 # Escribimos en un archivo .tmp y luego renombramos para no dejar JSON a medias si cortamos la ejecución con Ctrl+C.
